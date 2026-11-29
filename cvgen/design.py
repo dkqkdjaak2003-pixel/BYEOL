@@ -60,16 +60,33 @@ class Theme:
 
 
 # ── fonts ────────────────────────────────────────────────────────────────
+_FONT_DIRS = [Path.home() / "Library/Fonts", Path("/Library/Fonts"),
+              Path("/opt/homebrew/share/fonts"), Path("/usr/local/share/fonts"),
+              Path("/usr/share/fonts"), Path.home() / ".local/share/fonts"]
+
+
 @lru_cache(maxsize=None)
 def _font_file(style: str) -> str:
+    # 1) direct file search — macOS (Homebrew cask font-noto-sans-cjk-kr installs
+    #    ~/Library/Fonts/NotoSansCJKkr-<Weight>.otf) has no fc-match by default
+    names = [f"NotoSansCJKkr-{style}.otf", f"NotoSansKR-{style}.otf", f"NotoSansKR-{style}.ttf",
+             f"NotoSansCJK-{style}.ttc"]
+    for d in _FONT_DIRS:
+        if d.is_dir():
+            for n in names:
+                hits = list(d.rglob(n))
+                if hits:
+                    return str(hits[0])
+    # 2) fontconfig (Linux)
     try:
         path = subprocess.run(
             ["fc-match", "-f", "%{file}", f"Noto Sans CJK KR:style={style}"],
             capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         path = ""
-    if not path:
-        raise RuntimeError("한글 폰트가 없습니다. Noto Sans CJK KR(fonts-noto-cjk, -extra)을 설치하세요.")
+    if not path or "CJK" not in path and "KR" not in path:
+        raise RuntimeError("한글 폰트가 없습니다. 맥: brew install --cask font-noto-sans-cjk-kr / "
+                           "우분투: sudo apt install fonts-noto-cjk fonts-noto-cjk-extra")
     return path
 
 

@@ -20,7 +20,14 @@ original_audio: 0.8       # 실촬영 소리 크기 (0 = 끔)
 hook_seconds: 1.8
 cta_seconds: 2.4
 focus_x: 0.5              # full 레이아웃에서 좌우 자르는 기준 (0=왼쪽, 1=오른쪽)
-# bgm: music.mp3          # 저작권 문제 없는 음원만
+bgm:                      # 배경음악 (이 블록을 지워도 기본값 auto로 자동 생성)
+  source: auto            # auto | generate(자동 작곡) | library(폴더에서 고르기) | file | none
+  mood: playful           # bright | playful | calm | dreamy
+  # library: music/       # 직접 고른 음원 폴더 (music/playful/ 처럼 분위기별 하위 폴더 가능)
+  # file: music/song.mp3  # 특정 곡 지정 — 사용 권리가 있는 음원만
+  volume: 0.22            # 음악 크기
+  duck_db: 12             # 내레이션이 나오는 동안 음악을 줄이는 양(dB)
+  loudness: -14           # 최종 음량 목표 (LUFS)
 
 narration:
   provider: auto          # auto | elevenlabs | say(맥 무료) | espeak(무료, 기계음) | none

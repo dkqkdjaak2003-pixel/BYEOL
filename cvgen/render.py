@@ -78,19 +78,30 @@ def render_footage(out: Path, src: Path, start: float, length: float, speed: flo
 
 
 def concat(segments: list[Path], out: Path, bgm: Path | None = None,
-           bgm_volume: float = 0.18) -> Path:
+           loudness: float | None = -14.0) -> Path:
+    """Join segments, mix an already-prepared music bed (see music.prepare) and
+    normalise loudness."""
     lst = out.with_suffix(".txt")
     lst.write_text("".join(f"file '{p.resolve()}'\n" for p in segments), encoding="utf-8")
-    joined = out if not bgm else out.with_name(out.stem + "_nobgm.mp4")
+    finish = bool(bgm) or loudness is not None
+    joined = out.with_name(out.stem + "_joined.mp4") if finish else out
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
          "-c", "copy", "-movflags", "+faststart", str(joined)])
+    if not finish:
+        return out
+    dur = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                     "-of", "csv=p=0", str(joined)]).stdout.strip())
+    norm = f",loudnorm=I={loudness}:TP=-1.5:LRA=11" if loudness is not None else ""
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(joined)]
     if bgm:
-        run(["ffmpeg", "-v", "error", "-y", "-i", str(joined), "-stream_loop", "-1",
-             "-i", str(bgm), "-filter_complex",
-             f"[1:a]volume={bgm_volume},afade=t=in:d=0.5[m];"
-             f"[0:a][m]amix=inputs=2:duration=first:normalize=0[a]",
-             "-map", "0:v", "-map", "[a]", "-c:v", "copy", *ACODEC,
-             "-movflags", "+faststart", str(out)])
+        cmd += ["-i", str(bgm)]
+        fc = (f"[0:a][1:a]amix=inputs=2:normalize=0:duration=first{norm},"
+              f"aresample=44100[a]")
+    else:
+        fc = f"[0:a]anull{norm},aresample=44100[a]"
+    cmd += ["-filter_complex", fc, "-map", "0:v", "-map", "[a]", "-c:v", "copy", *ACODEC,
+            "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out)]
+    run(cmd)
     return out
 
 

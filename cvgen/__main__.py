@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import design, render, voice
+from . import design, music, render, voice
 from .media import analyse_motion, extract_keyframe, pick_window, probe
 from .script import make_storyboard
 
@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--layout", choices=["full", "frame"], help="화면 구성 (product.yaml style.layout 덮어쓰기)")
     ap.add_argument("--voice", choices=["auto", "elevenlabs", "say", "espeak", "none"],
                     help="내레이션 음성 엔진 (narration.provider 덮어쓰기)")
+    ap.add_argument("--bgm", choices=["auto", "generate", "library", "file", "none"],
+                    help="배경음악 (bgm.source 덮어쓰기)")
+    ap.add_argument("--mood", choices=sorted(music.MOODS), help="배경음악 분위기")
     ap.add_argument("--rail", choices=["steps", "ranking"], help="왼쪽 목록: STEP 또는 순위 (style.rail 덮어쓰기)")
     args = ap.parse_args(argv)
 
@@ -111,13 +114,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"    {c.name}: {line}")
         print(f"    CTA: {sb.narration_cta}")
 
+    voice_at: dict[Path, tuple[float, float]] = {}   # segment -> (start, end) of voice in it
+
     def narrate(seg: Path, text: str) -> Path:
         """Return the segment with narration mixed in (or unchanged)."""
         wav = voice.synth(text, seg.with_name(seg.stem + "_voice.wav"), vcfg, provider)
         if not wav:
             return seg
-        return render.add_voice(seg, wav, seg.with_name(seg.stem + "_vo.mp4"),
-                                duck=vcfg.duck, gain=vcfg.gain)
+        out = render.add_voice(seg, wav, seg.with_name(seg.stem + "_vo.mp4"),
+                               duck=vcfg.duck, gain=vcfg.gain)
+        voice_at[out] = (0.15, 0.15 + voice.duration(wav))   # 0.15 s lead, see add_voice
+        return out
 
     # 3) render segments
     print("[3/4] 구간 렌더링")
@@ -204,8 +211,25 @@ def main(argv: list[str] | None = None) -> int:
 
     # 4) join
     print("[4/4] 합치기")
-    bgm = product.get("bgm")
-    render.concat(segs, args.out, bgm=(base / bgm) if bgm else None)
+    bcfg = music.BgmConfig.from_product(product, base)
+    if args.bgm:
+        bcfg.source = args.bgm
+    if args.mood:
+        bcfg.mood = args.mood
+    spans, t = [], 0.0
+    for p in segs:
+        if p in voice_at:
+            a, b = voice_at[p]
+            spans.append((t + a, t + b))
+        t += voice.duration(p)
+    bgm_src, how = music.resolve(bcfg, t, work)
+    bed = None
+    if bgm_src:
+        bed = music.prepare(bgm_src, work / "bgm_bed.wav", t, volume=bcfg.volume,
+                            duck_db=bcfg.duck_db, spans=spans)
+    print(f"  배경음악: {how}" + (f", 내레이션 {len(spans)}구간에서 {bcfg.duck_db:.0f}dB 줄임"
+                                 if bed and spans else ""))
+    render.concat(segs, args.out, bgm=bed, loudness=bcfg.loudness)
     print(f"완료: {args.out}")
     return 0
 

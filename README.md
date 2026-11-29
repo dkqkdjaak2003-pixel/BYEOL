@@ -72,10 +72,21 @@ ai_inserts:
 
 | `provider` | 비용 | 음질 | 준비 |
 |---|---|---|---|
-| `say` | 무료 | 보통 | **맥 전용.** 시스템 설정 → 손쉬운 사용 → 읽기 및 말하기에서 한국어 음성(예: Yuna) 설치. 설치된 이름 확인: `say -v '?' \| grep ko_KR` |
+| `say` | 무료 | Premium·Enhanced 음성이면 자연스러운 편 | **맥 전용.** 설치된 한국어 음성 중 Premium > Enhanced > 기본 순으로 자동 선택 (아래 설치 방법) |
 | `elevenlabs` | 유료(사용량) | 자연스러움 | `pip install elevenlabs`, `export ELEVENLABS_API_KEY=...`, `narration.voice`에 ElevenLabs voice_id. 모델 기본값 `eleven_multilingual_v2`(공식 문서에 한국어 지원 명시) |
-| `espeak` | 무료 | 기계음 | 동작 확인용. `sudo apt install espeak-ng` |
-| `auto` | | | ElevenLabs 키+voice_id → 맥 `say` → `espeak` 순서로 자동 선택 |
+| `espeak` | 무료 | 기계음 | 동작 확인용. `--voice espeak`로 직접 지정할 때만 사용 |
+| `auto` | | | ElevenLabs 키+voice_id → 맥 `say` → 없으면 내레이션 생략 |
+
+### 맥 고품질 한국어 음성 설치 (Apple 공식 안내 기준)
+
+1. Apple 메뉴 → 시스템 설정 → **손쉬운 사용** → **읽기 및 말하기**(Read & Speak)
+2. **시스템 음성** 옆 ⓘ 버튼 → 왼쪽에서 한국어 선택 → **Yuna (Premium)** 또는 **(Enhanced)** 옆 다운로드 버튼
+3. 설치 확인: `say -v '?' | grep ko_KR`
+4. 미리 듣기: `python -m cvgen --product examples/igloo/product.yaml --voice say --voice-test "블록 하나씩 끼우면 이글루가 완성돼요"`
+   → `out/commerce_voice_test.wav` 생성
+
+메뉴 이름은 macOS 버전에 따라 조금 다를 수 있습니다
+(출처: support.apple.com/guide/mac-help/mchlp2290 "Change the voice your Mac uses to speak text").
 
 - 대본: `narration.script`(훅·컷별·CTA)에 직접 쓰거나, 비우면 자막을 읽습니다. Claude를 쓰면 컷 길이에 맞춰 구어체 대본을 따로 씁니다.
 - 명령줄에서 바꾸기: `--voice say`, `--voice none`

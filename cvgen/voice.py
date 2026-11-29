@@ -1,10 +1,12 @@
 """Narration (text-to-speech) backends.
 
 provider (product.yaml `narration.provider`):
-  auto        ELEVENLABS_API_KEY 있으면 elevenlabs → macOS면 say → espeak-ng → 없음
+  auto        ELEVENLABS_API_KEY+voice 있으면 elevenlabs → macOS면 say → 없음
+              (espeak 기계음은 auto에서 고르지 않음)
   elevenlabs  ElevenLabs API (유료, 자연스러운 한국어). voice = ElevenLabs voice_id 필수
-  say         macOS 내장 음성 (무료). voice 기본값 "Yuna" (한국어)
-  espeak      espeak-ng (무료, 기계음 — 동작 확인용)
+  say         macOS 내장 음성 (무료). voice 비우면 설치된 한국어 음성 중
+              Premium > Enhanced > 기본 순으로 가장 좋은 것을 자동 선택
+  espeak      espeak-ng (무료, 기계음 — 동작 확인용으로만 명시해서 사용)
   none        내레이션 끔
 
 Notes from the providers' own sources (checked 2026-11-29):
@@ -17,6 +19,7 @@ Notes from the providers' own sources (checked 2026-11-29):
 from __future__ import annotations
 
 import os
+import re
 import platform
 import shutil
 import subprocess
@@ -52,9 +55,47 @@ def resolve_provider(cfg: VoiceConfig) -> str:
         return "elevenlabs"
     if platform.system() == "Darwin" and shutil.which("say"):
         return "say"
-    if shutil.which("espeak-ng"):
-        return "espeak"
     return "none"
+
+
+_SAY_LINE = re.compile(r"^(?P<name>.+?)\s{2,}(?P<locale>[a-z]{2,3}_[A-Z]{2})\s+#")
+
+
+def parse_say_voices(listing: str, locale: str = "ko_KR") -> list[str]:
+    """Voice names for `locale` from `say -v '?'` output, best quality first."""
+    names = []
+    for line in listing.splitlines():
+        m = _SAY_LINE.match(line.rstrip())
+        if m and m["locale"] == locale:
+            names.append(m["name"].strip())
+
+    def score(n: str) -> tuple[int, int, str]:
+        low = n.lower()
+        q = 2 if ("premium" in low or "프리미엄" in n) else \
+            1 if ("enhanced" in low or "향상" in n) else 0
+        return (-q, 0 if n.startswith("Yuna") else 1, n)
+    return sorted(names, key=score)
+
+
+def best_say_voice(locale: str = "ko_KR") -> str | None:
+    try:
+        out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True,
+                             check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    voices = parse_say_voices(out, locale)
+    return voices[0] if voices else None
+
+
+def say_voice_for(cfg: VoiceConfig) -> str:
+    if cfg.voice:
+        return cfg.voice
+    v = best_say_voice()
+    if not v:
+        raise RuntimeError(
+            "맥에 한국어 음성이 없습니다. 시스템 설정 → 손쉬운 사용 → 읽기 및 말하기 → "
+            "'시스템 음성' 옆 ⓘ → 한국어 → Yuna(Premium 또는 Enhanced)를 내려받으세요.")
+    return v
 
 
 def _to_wav(src: Path, out: Path) -> Path:
@@ -69,7 +110,7 @@ def synth(text: str, out: Path, cfg: VoiceConfig, provider: str) -> Path | None:
         return None
     tmp = out.with_name(out.stem + "_raw.src")   # never the same path as `out`
     if provider == "say":
-        cmd = ["say", "-v", cfg.voice or "Yuna", "-o", str(tmp.with_suffix(".aiff"))]
+        cmd = ["say", "-v", say_voice_for(cfg), "-o", str(tmp.with_suffix(".aiff"))]
         if cfg.rate != 1.0:
             cmd += ["-r", str(int(180 * cfg.rate))]
         subprocess.run(cmd + [text], check=True)

@@ -39,7 +39,7 @@ def plan_times(clips, budget: float, speed: float, min_out: float = 2.0) -> list
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="cvgen", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--clips", required=True, type=Path, help="실촬영 영상 폴더 (파일명 순서 = 영상 순서)")
+    ap.add_argument("--clips", required=False, type=Path, help="실촬영 영상 폴더 (파일명 순서 = 영상 순서)")
     ap.add_argument("--product", required=True, type=Path, help="상품 정보 YAML")
     ap.add_argument("--out", type=Path, default=Path("out/commerce.mp4"))
     ap.add_argument("--seconds", type=float, default=30.0, help="목표 길이(초)")
@@ -52,7 +52,22 @@ def main(argv: list[str] | None = None) -> int:
                     help="배경음악 (bgm.source 덮어쓰기)")
     ap.add_argument("--mood", choices=sorted(music.MOODS), help="배경음악 분위기")
     ap.add_argument("--rail", choices=["steps", "ranking"], help="왼쪽 목록: STEP 또는 순위 (style.rail 덮어쓰기)")
+    ap.add_argument("--voice-test", metavar="문장", help="이 문장만 내레이션 음성으로 만들어 저장하고 종료")
     args = ap.parse_args(argv)
+    if args.voice_test:
+        product = yaml.safe_load(args.product.read_text(encoding="utf-8")) or {}
+        vcfg = voice.VoiceConfig.from_product(product)
+        if args.voice:
+            vcfg.provider = args.voice
+        provider = voice.resolve_provider(vcfg)
+        if provider == "say":
+            vcfg.voice = voice.say_voice_for(vcfg)
+        out = args.out.with_name(args.out.stem + "_voice_test.wav")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        print(f"{provider} {vcfg.voice} -> {voice.synth(args.voice_test, out, vcfg, provider)}")
+        return 0
+    if not args.clips:
+        ap.error("--clips 가 필요합니다")
 
     product = yaml.safe_load(args.product.read_text(encoding="utf-8")) or {}
     theme = design.Theme.from_product(product)
@@ -107,7 +122,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.voice:
         vcfg.provider = args.voice
     provider = voice.resolve_provider(vcfg)
-    print(f"  내레이션: {provider}")
+    if provider == "say":
+        vname = voice.say_voice_for(vcfg)
+        print(f"  내레이션: 맥 음성 '{vname}'")
+        if not any(k in vname.lower() for k in ("premium", "enhanced")):
+            print("    (기본 음질 음성입니다. 더 자연스러운 Premium/Enhanced 음성은 "
+                  "시스템 설정 → 손쉬운 사용 → 읽기 및 말하기에서 내려받을 수 있어요)")
+        vcfg.voice = vname
+    else:
+        print(f"  내레이션: {provider}")
     if provider != "none":
         print(f"    훅: {sb.narration_hook}")
         for c, line in zip(clips, sb.narration or []):

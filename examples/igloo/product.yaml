@@ -1,0 +1,26 @@
+# 상품 정보 — 여기 적은 내용만 자막에 쓰입니다 (AI는 없는 효능·가격을 지어내지 않도록 지시됨)
+name: 이글루 블록 놀이
+hook: 블록 하나씩, 이글루 완성!
+selling_points:
+  - 블록을 하나씩 끼워요
+  - 작은 손으로도 쏙쏙
+  - 한 층씩 쌓아 올리기
+  - 거의 다 왔어요
+  - 꼭대기까지 완성
+finish_caption: 우리 아이 이글루 완성!
+cta: 프로필 링크에서 확인하세요
+price_text: ""            # 예: "오늘만 19,900원" (확정된 가격만 적기)
+ad_label: 광고            # 협찬·제휴 영상이면 표시. 아니면 빈 값("")
+ai_label: AI 생성         # AI 컷에 붙는 표시
+original_audio: 0.8       # 실촬영 소리 크기 (0 = 끔)
+hook_seconds: 1.6
+cta_seconds: 2.4
+# bgm: music.mp3          # 저작권 문제 없는 음원만
+
+# AI로 만든 컷(이미지/영상)을 실촬영 사이에 끼워 넣기
+# after: 0 = 맨 앞(훅 카드 뒤), 1 = 첫 번째 실촬영 뒤 ...
+ai_inserts: []
+#  - file: ai/igloo_snow_scene.mp4
+#    after: 5
+#    seconds: 2.5
+#    caption: 눈 내리는 이글루 마을처럼

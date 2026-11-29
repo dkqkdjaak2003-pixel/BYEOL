@@ -2,3 +2,5 @@ anthropic>=2.14
 pyyaml>=6
 pillow>=10
 numpy>=1.26
+# 선택: ElevenLabs 내레이션
+# elevenlabs>=2.80

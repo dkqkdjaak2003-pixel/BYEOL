@@ -65,10 +65,27 @@ ai_inserts:
     `ranking_order: countdown`(기본, N위→1위 공개) 또는 `countup`(1위→N위). 예시: `examples/igloo/ranking.yaml`
 - 컷 시작마다 짧은 페이드, 자막·배지는 0.2초 동안 나타남, 카드는 천천히 확대
 
+## 내레이션 (`narration`)
+
+컷마다 내레이션을 읽어 넣습니다. 내레이션이 나오는 동안 원본 소리는 줄어들고(`duck`),
+목소리가 컷보다 길면 마지막 화면을 그만큼 늘려서 말이 잘리지 않습니다.
+
+| `provider` | 비용 | 음질 | 준비 |
+|---|---|---|---|
+| `say` | 무료 | 보통 | **맥 전용.** 시스템 설정 → 손쉬운 사용 → 읽기 및 말하기에서 한국어 음성(예: Yuna) 설치. 설치된 이름 확인: `say -v '?' \| grep ko_KR` |
+| `elevenlabs` | 유료(사용량) | 자연스러움 | `pip install elevenlabs`, `export ELEVENLABS_API_KEY=...`, `narration.voice`에 ElevenLabs voice_id. 모델 기본값 `eleven_multilingual_v2`(공식 문서에 한국어 지원 명시) |
+| `espeak` | 무료 | 기계음 | 동작 확인용. `sudo apt install espeak-ng` |
+| `auto` | | | ElevenLabs 키+voice_id → 맥 `say` → `espeak` 순서로 자동 선택 |
+
+- 대본: `narration.script`(훅·컷별·CTA)에 직접 쓰거나, 비우면 자막을 읽습니다. Claude를 쓰면 컷 길이에 맞춰 구어체 대본을 따로 씁니다.
+- 명령줄에서 바꾸기: `--voice say`, `--voice none`
+- OpenAI TTS는 넣지 않았습니다. OpenAI 공식 지원 종료 안내(developers.openai.com/api/docs/deprecations)에 따르면 `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts`가 **2027-01-06 종료** 예정입니다.
+
 ## 주의
 
 - **광고 표시**: 협찬·제휴 영상이면 `ad_label: 광고`를 유지하세요. 실제 표시 의무와 위치는 플랫폼 정책과 공정거래위원회 지침으로 확인이 필요합니다.
 - **AI 표시**: AI 컷에는 `AI 생성` 배지가 자동으로 붙습니다.
 - **아이 등장 영상**: 얼굴이 나오지 않게 찍은 영상이어도 게시 전 보호자 동의·플랫폼 정책을 확인하세요.
 - **BGM**: 사용 권리가 있는 음원만 넣으세요.
+- **음성 저작권·초상권**: 실제 사람 목소리를 복제한 음성은 본인 동의가 있을 때만 쓰세요.
 - Claude 자막 기능은 기본 모델 `claude-opus-5-5`를 사용하며, API 사용량만큼 요금이 발생합니다.

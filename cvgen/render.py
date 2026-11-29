@@ -92,3 +92,27 @@ def concat(segments: list[Path], out: Path, bgm: Path | None = None,
              "-map", "0:v", "-map", "[a]", "-c:v", "copy", *ACODEC,
              "-movflags", "+faststart", str(out)])
     return out
+
+
+def add_voice(seg: Path, voice_wav: Path, out: Path, *, duck: float = 0.25,
+              gain: float = 1.0, lead: float = 0.15, tail: float = 0.25) -> Path:
+    """Mix narration into a rendered segment. Footage audio is ducked under the voice;
+    if the voice is longer than the segment, the last frame is held (tpad)."""
+    def dur(p: Path) -> float:
+        return float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                          "-of", "csv=p=0", str(p)]).stdout.strip())
+    d, v = dur(seg), dur(voice_wav)
+    total = max(d, lead + v + tail)
+    ms = int(lead * 1000)
+    fa = (f"[0:a]volume={duck:.2f},apad=whole_dur={total:.3f}[a0];"
+          f"[1:a]adelay={ms}:all=1,volume={gain:.2f},apad=whole_dur={total:.3f}[a1];"
+          f"[a0][a1]amix=inputs=2:normalize=0:duration=longest,atrim=0:{total:.3f}[a]")
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(seg), "-i", str(voice_wav)]
+    if total > d + 0.02:
+        fc = f"[0:v]tpad=stop_mode=clone:stop_duration={total - d:.3f}[v];" + fa
+        cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]", *VCODEC]
+    else:
+        cmd += ["-filter_complex", fa, "-map", "0:v", "-map", "[a]", "-c:v", "copy"]
+    cmd += [*ACODEC, "-t", f"{total:.3f}", str(out)]
+    run(cmd)
+    return out

@@ -22,6 +22,23 @@ cta_seconds: 2.4
 focus_x: 0.5              # full 레이아웃에서 좌우 자르는 기준 (0=왼쪽, 1=오른쪽)
 # bgm: music.mp3          # 저작권 문제 없는 음원만
 
+narration:
+  provider: auto          # auto | elevenlabs | say(맥 무료) | espeak(무료, 기계음) | none
+  voice: ""               # say: 목소리 이름(기본 Yuna) / elevenlabs: voice_id
+  # model: eleven_multilingual_v2   # ElevenLabs 한국어 지원 모델
+  rate: 1.0               # 말 빠르기 (say·espeak)
+  duck: 0.25              # 내레이션 나올 때 원본 소리 크기
+  script:                 # 비우면 자막을 그대로 읽음 / Claude 사용 시 Claude가 작성
+    hook: 블록 하나씩 끼우면 이글루가 완성돼요
+    clips:
+      - 먼저 바닥에 블록을 하나씩 끼워요
+      - 작은 손으로도 쉽게 들어가요
+      - 한 층씩 차곡차곡 쌓아 올리고
+      - 이제 지붕이 보이기 시작해요
+      - 마지막 꼭대기 블록까지 끼우면
+      - 짜잔, 이글루 완성!
+    cta: 아이랑 같이 만들어 보세요
+
 style:
   layout: full            # full = 꽉 찬 릴스형, frame = 어두운 카드형(지식채널 스타일)
   accent: "#FF7A1A"       # STEP 배지·숫자·둘째 줄 색

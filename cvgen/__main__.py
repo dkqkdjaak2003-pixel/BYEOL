@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import design, render
+from . import design, render, voice
 from .media import analyse_motion, extract_keyframe, pick_window, probe
 from .script import make_storyboard
 
@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--speed", type=float, default=1.6, help="조립 장면 배속")
     ap.add_argument("--no-ai", action="store_true", help="Claude 자막 생성 끄기 (템플릿 사용)")
     ap.add_argument("--layout", choices=["full", "frame"], help="화면 구성 (product.yaml style.layout 덮어쓰기)")
+    ap.add_argument("--voice", choices=["auto", "elevenlabs", "say", "espeak", "none"],
+                    help="내레이션 음성 엔진 (narration.provider 덮어쓰기)")
     ap.add_argument("--rail", choices=["steps", "ranking"], help="왼쪽 목록: STEP 또는 순위 (style.rail 덮어쓰기)")
     args = ap.parse_args(argv)
 
@@ -90,12 +92,32 @@ def main(argv: list[str] | None = None) -> int:
         extra = (f"이 영상은 TOP{n} 순위 형식입니다({order}). step_labels에는 각 순위 항목의 "
                  "짧은 이름을, captions에는 그 항목을 소개하는 문구를 쓰세요. "
                  "순위의 근거(판매량·평점 등)는 상품 정보에 있을 때만 언급하세요.\n")
-    sb = make_storyboard(product, clips, use_ai=not args.no_ai, extra=extra)
+    sb = make_storyboard(product, clips, use_ai=not args.no_ai, extra=extra,
+                         screen_secs=[o for o, _ in plan])
     (work / "storyboard.json").write_text(json.dumps(sb.__dict__, ensure_ascii=False, indent=2),
                                           encoding="utf-8")
     print(f"  hook: {sb.hook}\n  cta : {sb.cta}")
     for c, cap in zip(clips, sb.captions):
         print(f"  {c.name}: {cap}")
+
+    vcfg = voice.VoiceConfig.from_product(product)
+    if args.voice:
+        vcfg.provider = args.voice
+    provider = voice.resolve_provider(vcfg)
+    print(f"  내레이션: {provider}")
+    if provider != "none":
+        print(f"    훅: {sb.narration_hook}")
+        for c, line in zip(clips, sb.narration or []):
+            print(f"    {c.name}: {line}")
+        print(f"    CTA: {sb.narration_cta}")
+
+    def narrate(seg: Path, text: str) -> Path:
+        """Return the segment with narration mixed in (or unchanged)."""
+        wav = voice.synth(text, seg.with_name(seg.stem + "_voice.wav"), vcfg, provider)
+        if not wav:
+            return seg
+        return render.add_voice(seg, wav, seg.with_name(seg.stem + "_vo.mp4"),
+                                duck=vcfg.duck, gain=vcfg.gain)
 
     # 3) render segments
     print("[3/4] 구간 렌더링")
@@ -109,7 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     tag = product.get("hook_tag") or (f"TOP {total}" if ranking else None)
     img = design.card(work / "hook.jpg", theme, headline=sb.hook, sub=product.get("name"),
                       hero=hero, badges=ad, kind="hook", tag=tag)
-    segs.append(render.render_still(work / "seg_00_hook.mp4", img, hook_s))
+    segs.append(narrate(render.render_still(work / "seg_00_hook.mp4", img, hook_s),
+                        sb.narration_hook))
 
     def rank_of(i: int) -> int:   # i = 1-based position in the video
         return total - i + 1 if theme.ranking_order == "countdown" else i
@@ -165,16 +188,19 @@ def main(argv: list[str] | None = None) -> int:
                                     note=spd > 1.05 and f"{spd:.1f}배속" or None,
                                     rank=rank_of(i) if ranking else None,
                                     rank_rows=rank_rows(i, i))
-        segs.append(render.render_footage(work / f"seg_{i:02d}.mp4", c.path, c.start,
-                                          c.end - c.start, spd, ov, c.has_audio, theme,
-                                          c.width / c.height,
-                                          audio_gain=float(product.get("original_audio", 0.8)),
-                                          focus_x=float(product.get("focus_x", 0.5))))
+        seg = render.render_footage(work / f"seg_{i:02d}.mp4", c.path, c.start,
+                                    c.end - c.start, spd, ov, c.has_audio, theme,
+                                    c.width / c.height,
+                                    audio_gain=float(product.get("original_audio", 0.8)),
+                                    focus_x=float(product.get("focus_x", 0.5)))
+        lines = sb.narration or []
+        segs.append(narrate(seg, lines[i - 1] if i - 1 < len(lines) else ""))
         add_inserts(i)
 
     img = design.card(work / "cta.jpg", theme, headline=sb.cta, sub=product.get("price_text"),
                       hero=hero, badges=ad, kind="cta")
-    segs.append(render.render_still(work / "seg_99_cta.mp4", img, cta_s))
+    segs.append(narrate(render.render_still(work / "seg_99_cta.mp4", img, cta_s),
+                        sb.narration_cta))
 
     # 4) join
     print("[4/4] 합치기")

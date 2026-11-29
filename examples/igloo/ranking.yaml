@@ -1,0 +1,31 @@
+# 순위 리스트(TOP N) 형식 예시
+# 영상 1개 = 순위 항목 1개. 파일명 순서대로 보여 주며,
+# ranking_order: countdown 이면 첫 영상이 N위, 마지막 영상이 1위입니다.
+# 여러 상품을 비교하는 "놀이템 TOP5" 같은 영상에 쓰세요. (아래 문구는 데모용 자리표시)
+name: 이글루 블록 놀이
+brand: 맴봄
+hook: "이글루 만들기\n명장면 TOP6"
+step_labels: [첫 블록, 끼우기, 벽쌓기, 지붕, 꼭대기, 완성]   # 영상 순서대로 = 6위 … 1위
+selling_points:
+  - "[첫 블록]부터 시작"
+  - "작은 손으로 [쏙쏙]"
+  - "한 층씩 [쌓아 올리기]"
+  - "[지붕]이 보이기 시작"
+  - "[꼭대기] 블록 마무리"
+finish_caption: "대망의 1위 [이글루 완성!]"
+cta: "아이랑 같이\n만들어 보세요"
+ad_label: 광고
+ai_label: AI 생성
+original_audio: 0.8
+hook_seconds: 1.8
+cta_seconds: 2.4
+
+style:
+  layout: full
+  rail: ranking            # steps = STEP 목록, ranking = 1위~N위 썸네일 목록
+  ranking_order: countdown # countdown: N위→1위 공개 / countup: 1위→N위
+  accent: "#FF7A1A"
+  highlight: "#FFD400"
+  cta_button: "구매하러 가기 →"
+
+ai_inserts: []

@@ -64,7 +64,8 @@ def _schema(n: int) -> dict:
     }
 
 
-def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16) -> Storyboard:
+def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16,
+                      extra: str = "") -> Storyboard:
     import anthropic  # imported lazily so the offline path needs no SDK
 
     content: list[dict] = []
@@ -84,6 +85,7 @@ def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16) -> 
         "화면에 실제로 보이는 동작·특징만 언급. 핵심 단어 하나를 [대괄호]로 감싸 강조\n"
         f"- step_labels: 컷마다 하나씩 정확히 {len(clips)}개, 각 2~4자 명사 (예: 바닥, 벽쌓기, 완성)\n"
         f"- cta: 마지막 카드 문구, {max_chars}자 이내. 두 줄이면 \\n 사용\n"
+        f"{extra}"
         "상품 정보에 없는 효능·수치·인증·가격은 지어내지 마세요. "
         "아이가 등장하면 안전·발달 효과를 단정하지 마세요."
     )})
@@ -108,11 +110,12 @@ def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16) -> 
                       step_labels=_labels(data.get("step_labels"), len(clips)))
 
 
-def make_storyboard(product: dict, clips: list[Clip], use_ai: bool) -> Storyboard:
+def make_storyboard(product: dict, clips: list[Clip], use_ai: bool,
+                    extra: str = "") -> Storyboard:
     if use_ai:
         import anthropic
         try:
-            return claude_storyboard(product, clips)
+            return claude_storyboard(product, clips, extra=extra)
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
             print(f"  ! Claude 인증 실패, 템플릿 자막 사용: {e}")
         except anthropic.RateLimitError:

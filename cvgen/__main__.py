@@ -46,12 +46,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--speed", type=float, default=1.6, help="조립 장면 배속")
     ap.add_argument("--no-ai", action="store_true", help="Claude 자막 생성 끄기 (템플릿 사용)")
     ap.add_argument("--layout", choices=["full", "frame"], help="화면 구성 (product.yaml style.layout 덮어쓰기)")
+    ap.add_argument("--rail", choices=["steps", "ranking"], help="왼쪽 목록: STEP 또는 순위 (style.rail 덮어쓰기)")
     args = ap.parse_args(argv)
 
     product = yaml.safe_load(args.product.read_text(encoding="utf-8")) or {}
     theme = design.Theme.from_product(product)
     if args.layout:
         theme.layout = args.layout
+    if args.rail:
+        theme.rail = args.rail
     base = args.product.parent
     work = args.out.parent / (args.out.stem + "_work")
     work.mkdir(parents=True, exist_ok=True)
@@ -79,7 +82,15 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2) storyboard text
     print("[2/4] 자막 작성" + (" (템플릿)" if args.no_ai else " (Claude)"))
-    sb = make_storyboard(product, clips, use_ai=not args.no_ai)
+    extra = ""
+    if theme.rail == "ranking":
+        n = len(clips)
+        order = (f"첫 컷이 {n}위, 마지막 컷이 1위" if theme.ranking_order == "countdown"
+                 else f"첫 컷이 1위, 마지막 컷이 {n}위")
+        extra = (f"이 영상은 TOP{n} 순위 형식입니다({order}). step_labels에는 각 순위 항목의 "
+                 "짧은 이름을, captions에는 그 항목을 소개하는 문구를 쓰세요. "
+                 "순위의 근거(판매량·평점 등)는 상품 정보에 있을 때만 언급하세요.\n")
+    sb = make_storyboard(product, clips, use_ai=not args.no_ai, extra=extra)
     (work / "storyboard.json").write_text(json.dumps(sb.__dict__, ensure_ascii=False, indent=2),
                                           encoding="utf-8")
     print(f"  hook: {sb.hook}\n  cta : {sb.cta}")
@@ -92,11 +103,23 @@ def main(argv: list[str] | None = None) -> int:
     hero = clips[-1].keyframe
     segs: list[Path] = []
 
-    img = design.card(work / "hook.jpg", theme, headline=sb.hook, sub=product.get("name"),
-                      hero=hero, badges=ad, kind="hook", tag=product.get("hook_tag"))
-    segs.append(render.render_still(work / "seg_00_hook.mp4", img, hook_s))
     total = len(clips)
     labels = sb.step_labels or [""] * total
+    ranking = theme.rail == "ranking"
+    tag = product.get("hook_tag") or (f"TOP {total}" if ranking else None)
+    img = design.card(work / "hook.jpg", theme, headline=sb.hook, sub=product.get("name"),
+                      hero=hero, badges=ad, kind="hook", tag=tag)
+    segs.append(render.render_still(work / "seg_00_hook.mp4", img, hook_s))
+
+    def rank_of(i: int) -> int:   # i = 1-based position in the video
+        return total - i + 1 if theme.ranking_order == "countdown" else i
+
+    def rank_rows(shown: int, active: int | None) -> list[design.RankRow] | None:
+        if not ranking:
+            return None
+        return [design.RankRow(rank=rank_of(j), thumb=clips[j - 1].keyframe,
+                               revealed=j <= shown, active=j == active)
+                for j in range(1, total + 1)]
 
     by_slot: dict[int, list[dict]] = {}
     for x in inserts:
@@ -121,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             ov = design.footage_overlay(work / f"ai_{slot}_{j}.png", theme,
                                         caption=x.get("caption") or "", step=max(1, min(slot, total)),
                                         total=total, step_labels=labels, badges=badges,
-                                        aspect=aspect)
+                                        aspect=aspect, rank_rows=rank_rows(slot, None))
             if src.suffix.lower() in IMAGE_EXT and theme.layout == "full":
                 segs.append(render.render_still(out, src, secs, overlay=ov))
             elif src.suffix.lower() in IMAGE_EXT:   # frame layout: still -> short clip first
@@ -139,7 +162,9 @@ def main(argv: list[str] | None = None) -> int:
         ov = design.footage_overlay(work / f"cap_{i:02d}.png", theme, caption=cap, step=i,
                                     total=total, step_labels=labels, badges=ad,
                                     aspect=c.width / c.height,
-                                    note=spd > 1.05 and f"{spd:.1f}배속" or None)
+                                    note=spd > 1.05 and f"{spd:.1f}배속" or None,
+                                    rank=rank_of(i) if ranking else None,
+                                    rank_rows=rank_rows(i, i))
         segs.append(render.render_footage(work / f"seg_{i:02d}.mp4", c.path, c.start,
                                           c.end - c.start, spd, ov, c.has_audio, theme,
                                           c.width / c.height,

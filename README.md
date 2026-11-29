@@ -59,6 +59,10 @@ ai_inserts:
 - 자막 표기: `[단어]` = 강조색, `\n` = 줄바꿈(두 줄 제목은 둘째 줄이 포인트 색)
 - 폰트: Noto Sans CJK KR **Black**(제목)·Bold·Regular — `fonts-noto-cjk-extra` 필요
 - 색: `accent`(STEP·숫자·둘째 줄), `highlight`(강조 단어), `background`(카드 배경)
+- 왼쪽 목록(`style.rail` 또는 `--rail`):
+  - `steps`: STEP 1~N 목록, 현재 단계가 포인트 색
+  - `ranking`: **1위~N위 순위 리스트**. 빈 칸으로 시작해 영상이 나올 때마다 그 영상의 썸네일이 채워지고, 현재 순위에 테두리가 생김. 상단 배지·숫자도 `3위`로 바뀜.
+    `ranking_order: countdown`(기본, N위→1위 공개) 또는 `countup`(1위→N위). 예시: `examples/igloo/ranking.yaml`
 - 컷 시작마다 짧은 페이드, 자막·배지는 0.2초 동안 나타남, 카드는 천천히 확대
 
 ## 주의

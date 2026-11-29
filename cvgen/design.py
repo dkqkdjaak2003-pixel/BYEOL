@@ -32,7 +32,9 @@ class Theme:
     accent: str = "#FF7A1A"       # STEP pill, counter, 2nd headline line
     highlight: str = "#FFD400"    # [keyword] colour in captions
     background: str = "#0B0B0D"   # frame layout / card background
-    step_rail: bool = True        # vertical STEP list on the left (full layout)
+    step_rail: bool = True        # show the left rail at all (full layout)
+    rail: str = "steps"           # "steps" (STEP 1..N list) | "ranking" (1위..N위 thumbnails)
+    ranking_order: str = "countdown"   # countdown: N위 → 1위 순서로 공개 | countup: 1위 → N위
     cta_button: str = "구매하러 가기 →"
 
     @classmethod
@@ -43,6 +45,10 @@ class Theme:
             t.brand = str(product.get("brand") or "")
         if t.layout not in ("full", "frame"):
             raise ValueError(f"style.layout must be 'full' or 'frame', got {t.layout!r}")
+        if t.rail not in ("steps", "ranking"):
+            raise ValueError(f"style.rail must be 'steps' or 'ranking', got {t.rail!r}")
+        if t.ranking_order not in ("countdown", "countup"):
+            raise ValueError("style.ranking_order must be 'countdown' or 'countup'")
         return t
 
     @property
@@ -180,18 +186,29 @@ def pill(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, *, size: int = 
 
 
 def header(d: ImageDraw.ImageDraw, th: Theme, step: int | None, total: int | None,
-           step_label: str | None, badges: list[str], y: int = 96) -> None:
-    """Brand + STEP pill on the left, big counter on the right."""
+           step_label: str | None, badges: list[str], y: int = 96,
+           rank: int | None = None) -> None:
+    """Brand + STEP (or rank) pill on the left, big counter on the right."""
     x = 56
     if th.brand:
         f = font(36, "Black")
         d.text((x, y + 4), th.brand, font=f, fill=(255, 255, 255),
                stroke_width=3, stroke_fill=(0, 0, 0, 120))
         x += int(f.getlength(th.brand)) + 22
-    if step:
+    if rank:
+        label = f"{rank}위" + (f" · {strip_markup(step_label)}" if step_label else "")
+        pill(d, (x, y), label, size=32, fill=th.accent_rgb)
+        fb, fs = font(96, "Black"), font(44, "Black")
+        tw = fb.getlength(str(rank)) + 6 + fs.getlength("위")
+        rx = W - 56 - tw
+        d.text((rx, y - 32), str(rank), font=fb, fill=th.accent_rgb,
+               stroke_width=3, stroke_fill=(0, 0, 0, 120))
+        d.text((rx + fb.getlength(str(rank)) + 6, y + 14), "위", font=fs, fill=(255, 255, 255),
+               stroke_width=3, stroke_fill=(0, 0, 0, 120))
+    elif step:
         label = f"STEP {step}" + (f" · {step_label}" if step_label else "")
         pill(d, (x, y), label, size=32, fill=th.accent_rgb)
-    if step and total:
+    if step and total and not rank:
         fb, fs = font(88, "Black"), font(34, "Bold")
         num, tot = f"{step:02d}", f"/{total:02d}"
         tw = fb.getlength(num) + 8 + fs.getlength(tot)
@@ -229,6 +246,56 @@ def step_rail(img: Image.Image, th: Theme, labels: list[str], current: int) -> N
     img.alpha_composite(panel)
 
 
+@dataclass
+class RankRow:
+    rank: int
+    thumb: Path | None
+    revealed: bool
+    active: bool
+
+
+def _square_thumb(src: Path, size: int) -> Image.Image:
+    im = Image.open(src).convert("RGB")
+    side = min(im.width, im.height)
+    l, t = (im.width - side) // 2, (im.height - side) // 2
+    return im.crop((l, t, l + side, t + side)).resize((size, size), Image.LANCZOS)
+
+
+def ranking_rail(img: Image.Image, th: Theme, rows: list[RankRow]) -> None:
+    """'1위 [thumb]' list; empty slots until an item is revealed, current one lit."""
+    rows = sorted(rows, key=lambda r: r.rank)
+    n = len(rows)
+    row, pad, thumb = 118, 20, 92
+    x0, y0, w = 36, 290, 236
+    panel = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    pd = ImageDraw.Draw(panel)
+    pd.rounded_rectangle((x0, y0, x0 + w, y0 + pad * 2 + row * n), radius=40,
+                         fill=(15, 15, 18, 185), outline=(255, 255, 255, 40), width=2)
+    frank = font(44, "Black")
+    for i, r in enumerate(rows):
+        y = y0 + pad + i * row
+        cy = y + row // 2
+        col = th.accent_rgb + (255,) if r.active else \
+            ((255, 255, 255, 255) if r.revealed else (255, 255, 255, 150))
+        label = f"{r.rank}위"
+        l, t, rr, b = pd.textbbox((0, 0), label, font=frank)
+        pd.text((x0 + 22 - l, cy - (b - t) // 2 - t), label, font=frank, fill=col,
+                stroke_width=2, stroke_fill=(0, 0, 0, 160))
+        tx, ty = x0 + w - thumb - 20, cy - thumb // 2
+        box = (tx, ty, tx + thumb, ty + thumb)
+        if r.revealed and r.thumb and r.thumb.exists():
+            mask = Image.new("L", (thumb, thumb), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, thumb, thumb), radius=22, fill=255)
+            panel.paste(_square_thumb(r.thumb, thumb).convert("RGBA"), (tx, ty), mask)
+        else:
+            pd.rounded_rectangle(box, radius=22, fill=(44, 44, 50, 235),
+                                 outline=(255, 255, 255, 110), width=3)
+        if r.active:
+            pd.rounded_rectangle((tx - 6, ty - 6, tx + thumb + 6, ty + thumb + 6), radius=28,
+                                 outline=th.accent_rgb + (255,), width=6)
+    img.alpha_composite(panel)
+
+
 def gradient(img: Image.Image, top: int, bottom: int, alpha_top: int, alpha_bottom: int) -> None:
     g = Image.new("L", (1, bottom - top))
     for yy in range(bottom - top):
@@ -256,7 +323,9 @@ def frame_box_for(aspect: float) -> tuple[int, int, int, int]:
 # ── overlays for footage segments ────────────────────────────────────────
 def footage_overlay(out: Path, th: Theme, *, caption: str, step: int, total: int,
                     step_labels: list[str], badges: list[str], aspect: float,
-                    note: str | None = None) -> Path:
+                    note: str | None = None, rank: int | None = None,
+                    rank_rows: list[RankRow] | None = None) -> Path:
+    label = step_labels[step - 1] if step_labels and step else None
     if th.layout == "frame":
         img = Image.new("RGBA", (W, H), th.bg_rgb + (255,))
         x, y, w, h = frame_box_for(aspect)
@@ -266,7 +335,7 @@ def footage_overlay(out: Path, th: Theme, *, caption: str, step: int, total: int
         d = ImageDraw.Draw(img)
         d.rounded_rectangle((x - 3, y - 3, x + w + 3, y + h + 3), radius=FRAME_RADIUS + 3,
                             outline=(48, 48, 54), width=4)
-        header(d, th, step, total, step_labels[step - 1] if step_labels else None, badges)
+        header(d, th, step, total, label, badges, rank=rank)
         draw_rich(d, caption, y=250, size=96, max_w=W - 120, color=(255, 255, 255),
                   hl_color=th.accent_rgb, second_line_color=th.accent_rgb,
                   align="left", x=60)
@@ -277,10 +346,12 @@ def footage_overlay(out: Path, th: Theme, *, caption: str, step: int, total: int
         img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         gradient(img, 0, 420, 170, 0)
         gradient(img, 1180, H, 0, 200)
-        if th.step_rail and step_labels:
+        if th.step_rail and th.rail == "ranking" and rank_rows:
+            ranking_rail(img, th, rank_rows)
+        elif th.step_rail and step_labels:
             step_rail(img, th, step_labels, step)
         d = ImageDraw.Draw(img)
-        header(d, th, step, total, step_labels[step - 1] if step_labels else None, badges)
+        header(d, th, step, total, label, badges, rank=rank)
         draw_rich(d, caption, y=1640, size=94, max_w=W - 140, color=(255, 255, 255),
                   hl_color=th.highlight_rgb, stroke=9, stroke_color=(0, 0, 0),
                   anchor_bottom=True)

@@ -14,7 +14,7 @@
 ```bash
 # ffmpeg, 한글 폰트(Noto Sans CJK) 필요
 #   macOS:  brew install ffmpeg && brew install --cask font-noto-sans-cjk-kr
-#   Ubuntu: sudo apt install ffmpeg fonts-noto-cjk
+#   Ubuntu: sudo apt install ffmpeg fonts-noto-cjk fonts-noto-cjk-extra
 pip install -r requirements.txt
 ```
 
@@ -47,6 +47,19 @@ ai_inserts:
     seconds: 2.5
     caption: 눈 내리는 이글루 마을처럼
 ```
+
+## 디자인 (`style`)
+
+두 가지 화면 구성을 고를 수 있습니다. `product.yaml`의 `style.layout` 또는 `--layout` 옵션.
+
+| `full` (릴스형) | `frame` (카드형) |
+|---|---|
+| 영상이 화면을 꽉 채움. 왼쪽 STEP 목록, 상단 STEP 배지·`03/06` 카운터, 하단 큰 자막(강조 단어 노란색) | 어두운 배경 위 두 줄 제목(둘째 줄 포인트 색), 둥근 모서리 영상 프레임, 하단 ※ 메모 |
+
+- 자막 표기: `[단어]` = 강조색, `\n` = 줄바꿈(두 줄 제목은 둘째 줄이 포인트 색)
+- 폰트: Noto Sans CJK KR **Black**(제목)·Bold·Regular — `fonts-noto-cjk-extra` 필요
+- 색: `accent`(STEP·숫자·둘째 줄), `highlight`(강조 단어), `background`(카드 배경)
+- 컷 시작마다 짧은 페이드, 자막·배지는 0.2초 동안 나타남, 카드는 천천히 확대
 
 ## 주의
 

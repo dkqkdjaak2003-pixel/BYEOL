@@ -18,9 +18,10 @@ MODEL = "claude-opus-5-5"
 @dataclass
 class Storyboard:
     hook: str                 # title card / opening line
-    captions: list[str]       # one per clip, same order as clips
+    captions: list[str]       # one per clip, same order as clips ([키워드] = 강조)
     cta: str                  # closing call to action
     source: str               # "claude" or "template"
+    step_labels: list[str] | None = None   # short STEP names, one per clip
 
 
 def template_storyboard(product: dict, clips: list[Clip]) -> Storyboard:
@@ -38,7 +39,13 @@ def template_storyboard(product: dict, clips: list[Clip]) -> Storyboard:
         captions=captions,
         cta=product.get("cta") or "프로필 링크에서 확인하세요",
         source="template",
+        step_labels=_labels(product.get("step_labels"), len(clips)),
     )
+
+
+def _labels(raw, n: int) -> list[str]:
+    labels = [str(x) for x in (raw or [])][:n]
+    return labels + [""] * (n - len(labels))
 
 
 def _schema(n: int) -> dict:
@@ -49,8 +56,10 @@ def _schema(n: int) -> dict:
             "captions": {"type": "array", "items": {"type": "string"},
                          "minItems": n, "maxItems": n},
             "cta": {"type": "string"},
+            "step_labels": {"type": "array", "items": {"type": "string"},
+                            "minItems": n, "maxItems": n},
         },
-        "required": ["hook", "captions", "cta"],
+        "required": ["hook", "captions", "cta", "step_labels"],
         "additionalProperties": False,
     }
 
@@ -69,10 +78,12 @@ def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16) -> 
         "위 컷들은 순서대로 이어지는 실제 촬영 영상의 대표 장면입니다.\n"
         f"상품 정보(JSON): {json.dumps(product, ensure_ascii=False)}\n\n"
         "세로형 커머스 숏폼 자막을 써 주세요.\n"
-        f"- hook: 첫 1.5초 타이틀 카드 문구, {max_chars}자 이내, 스크롤을 멈추게 하는 한 줄\n"
+        "- hook: 첫 1.5초 타이틀 카드. 두 줄을 \\n 으로 나눠 쓰기(각 줄 9자 이내). "
+        "둘째 줄이 강조색으로 나옵니다. 스크롤을 멈추게 하는 문구\n"
         f"- captions: 컷마다 하나씩 정확히 {len(clips)}개, 각 {max_chars}자 이내, "
-        "화면에 실제로 보이는 동작·특징만 언급\n"
-        f"- cta: 마지막 카드 문구, {max_chars}자 이내\n"
+        "화면에 실제로 보이는 동작·특징만 언급. 핵심 단어 하나를 [대괄호]로 감싸 강조\n"
+        f"- step_labels: 컷마다 하나씩 정확히 {len(clips)}개, 각 2~4자 명사 (예: 바닥, 벽쌓기, 완성)\n"
+        f"- cta: 마지막 카드 문구, {max_chars}자 이내. 두 줄이면 \\n 사용\n"
         "상품 정보에 없는 효능·수치·인증·가격은 지어내지 마세요. "
         "아이가 등장하면 안전·발달 효과를 단정하지 마세요."
     )})
@@ -93,7 +104,8 @@ def claude_storyboard(product: dict, clips: list[Clip], max_chars: int = 16) -> 
     text = "".join(b.text for b in resp.content if b.type == "text")
     data = json.loads(text)
     return Storyboard(hook=data["hook"], captions=list(data["captions"]),
-                      cta=data["cta"], source="claude")
+                      cta=data["cta"], source="claude",
+                      step_labels=_labels(data.get("step_labels"), len(clips)))
 
 
 def make_storyboard(product: dict, clips: list[Clip], use_ai: bool) -> Storyboard:

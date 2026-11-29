@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import render
+from . import design, render
 from .media import analyse_motion, extract_keyframe, pick_window, probe
 from .script import make_storyboard
 
@@ -45,9 +45,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seconds", type=float, default=30.0, help="목표 길이(초)")
     ap.add_argument("--speed", type=float, default=1.6, help="조립 장면 배속")
     ap.add_argument("--no-ai", action="store_true", help="Claude 자막 생성 끄기 (템플릿 사용)")
+    ap.add_argument("--layout", choices=["full", "frame"], help="화면 구성 (product.yaml style.layout 덮어쓰기)")
     args = ap.parse_args(argv)
 
     product = yaml.safe_load(args.product.read_text(encoding="utf-8")) or {}
+    theme = design.Theme.from_product(product)
+    if args.layout:
+        theme.layout = args.layout
     base = args.product.parent
     work = args.out.parent / (args.out.stem + "_work")
     work.mkdir(parents=True, exist_ok=True)
@@ -88,8 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     hero = clips[-1].keyframe
     segs: list[Path] = []
 
-    img = render.card_image(work / "hook.jpg", sb.hook, hero, sub=product.get("name"), badges=ad)
+    img = design.card(work / "hook.jpg", theme, headline=sb.hook, sub=product.get("name"),
+                      hero=hero, badges=ad, kind="hook", tag=product.get("hook_tag"))
     segs.append(render.render_still(work / "seg_00_hook.mp4", img, hook_s))
+    total = len(clips)
+    labels = sb.step_labels or [""] * total
 
     by_slot: dict[int, list[dict]] = {}
     for x in inserts:
@@ -103,26 +110,45 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             secs = float(x.get("seconds", 2.5))
             badges = ad + [product.get("ai_label", "AI 생성")]
-            ov = render.overlay_png(work / f"ai_{slot}_{j}.png", x.get("caption"), badges)
             out = work / f"seg_{slot:02d}_ai{j}.mp4"
             if src.suffix.lower() in IMAGE_EXT:
-                segs.append(render.render_still(out, src, secs, overlay=ov))
+                from PIL import Image
+                with Image.open(src) as im:
+                    aspect = im.width / im.height
             else:
                 p = probe(src)
+                aspect = p.width / p.height
+            ov = design.footage_overlay(work / f"ai_{slot}_{j}.png", theme,
+                                        caption=x.get("caption") or "", step=max(1, min(slot, total)),
+                                        total=total, step_labels=labels, badges=badges,
+                                        aspect=aspect)
+            if src.suffix.lower() in IMAGE_EXT and theme.layout == "full":
+                segs.append(render.render_still(out, src, secs, overlay=ov))
+            elif src.suffix.lower() in IMAGE_EXT:   # frame layout: still -> short clip first
+                tmp = render.render_still(work / f"ai_{slot}_{j}_still.mp4", src, secs)
+                segs.append(render.render_footage(out, tmp, 0.0, secs, 1.0, ov, False,
+                                                  theme, aspect))
+            else:
                 segs.append(render.render_footage(out, src, 0.0, min(secs, p.duration), 1.0,
-                                                  ov, p.has_audio, audio_gain=0.0))
+                                                  ov, p.has_audio, theme, aspect,
+                                                  audio_gain=0.0))
             print(f"  + AI 컷 삽입: {src.name} ({secs:.1f}s)")
 
     add_inserts(0)
     for i, (c, cap, (out_s, spd)) in enumerate(zip(clips, sb.captions, plan), 1):
-        ov = render.overlay_png(work / f"cap_{i:02d}.png", cap, ad)
+        ov = design.footage_overlay(work / f"cap_{i:02d}.png", theme, caption=cap, step=i,
+                                    total=total, step_labels=labels, badges=ad,
+                                    aspect=c.width / c.height,
+                                    note=spd > 1.05 and f"{spd:.1f}배속" or None)
         segs.append(render.render_footage(work / f"seg_{i:02d}.mp4", c.path, c.start,
-                                          c.end - c.start, spd, ov, c.has_audio,
-                                          audio_gain=float(product.get("original_audio", 0.8))))
+                                          c.end - c.start, spd, ov, c.has_audio, theme,
+                                          c.width / c.height,
+                                          audio_gain=float(product.get("original_audio", 0.8)),
+                                          focus_x=float(product.get("focus_x", 0.5))))
         add_inserts(i)
 
-    img = render.card_image(work / "cta.jpg", sb.cta, hero, sub=product.get("price_text"),
-                            badges=ad)
+    img = design.card(work / "cta.jpg", theme, headline=sb.cta, sub=product.get("price_text"),
+                      hero=hero, badges=ad, kind="cta")
     segs.append(render.render_still(work / "seg_99_cta.mp4", img, cta_s))
 
     # 4) join
